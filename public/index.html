@@ -52,6 +52,16 @@
       box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
     }
 
+    /* Every place icon draws inside a .pin, which grows when zoomed in (see updateIconScale) */
+    .pin {
+      width: 100%; height: 100%;
+      transform: scale(var(--icon-scale, 1));
+      transition: transform 0.2s ease-out;
+    }
+    /* Push tooltips out so they don't sit on top of a grown icon */
+    .leaflet-tooltip-right { margin-left: calc(6px + var(--tooltip-shift, 0px)); }
+    .leaflet-tooltip-left  { margin-left: calc(-6px - var(--tooltip-shift, 0px)); }
+
     /* A place that IS the searched location: its usual icon inside a red ring */
     .match-highlight {
       box-sizing: border-box;
@@ -134,6 +144,10 @@
     };
 
     const ICON_SIZE = 22;
+
+    // Zoomed in close, icons get bigger so they're easy to spot and tap
+    const BIG_ICONS_FROM_ZOOM = 16;    // at this zoom level and closer, icons grow (START_ZOOM is 13)
+    const BIG_ICON_SCALE      = 1.6;   // how much bigger: 1.6 × 22px ≈ 35px
 
     const ALPHA_GAIN   = 3;     // >1 makes faint lines more solid (1 = as before)
     const LINE_THICKEN = 0.4;   // extra line thickness in pixels (0 = as before)
@@ -352,33 +366,52 @@
                     style="display:block; width:100%; height:100%; filter:url(#tint-${category});">`;
       icons[category] = L.divIcon({
         className: "",                           // removes Leaflet's default white box
-        html,
+        html: `<div class="pin">${html}</div>`,
         iconSize: [ICON_SIZE, ICON_SIZE],
         iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2],
         tooltipAnchor: [ICON_SIZE / 2, 0],
       });
       highlightIcons[category] = L.divIcon({
-        className: "match-highlight",            // red ring, see the <style> block
-        html,
+        className: "",
+        html: `<div class="pin match-highlight">${html}</div>`,   // red ring, see the <style> block
         iconSize: [HIGHLIGHT_SIZE, HIGHLIGHT_SIZE],
         iconAnchor: [HIGHLIGHT_SIZE / 2, HIGHLIGHT_SIZE / 2],
         tooltipAnchor: [HIGHLIGHT_SIZE / 2, 0],
       });
     }
 
+    // Grow or shrink every icon at once by setting one CSS variable on the map
+    function updateIconScale() {
+      const scale = map.getZoom() >= BIG_ICONS_FROM_ZOOM ? BIG_ICON_SCALE : 1;
+      const mapBox = map.getContainer();
+      mapBox.style.setProperty("--icon-scale", scale);
+      mapBox.style.setProperty("--tooltip-shift", `${(scale - 1) * ICON_SIZE / 2}px`);
+    }
+    map.on("zoomend", updateIconScale);
+    updateIconScale();
+
     function makeDot(place) {
       const label = `${escapeHtml(place.name)} (${escapeHtml(categoryLabel(place.category))})`;
       const icon = icons[place.category];
 
+      let marker;
       if (icon) {
-        return L.marker([place.lat, place.lon], { icon }).bindTooltip(label);
+        marker = L.marker([place.lat, place.lon], { icon }).bindTooltip(label);
+      } else {
+        // No drawing for this category yet: keep the coloured dot
+        const color = COLORS[place.category] || "gray";
+        marker = L.circleMarker([place.lat, place.lon], {
+          radius: DOT_RADIUS, color, fillColor: color, fillOpacity: DOT_OPACITY,
+        }).bindTooltip(label);
       }
 
-      // No drawing for this category yet: keep the coloured dot
-      const color = COLORS[place.category] || "gray";
-      return L.circleMarker([place.lat, place.lon], {
-        radius: DOT_RADIUS, color, fillColor: color, fillOpacity: DOT_OPACITY,
-      }).bindTooltip(label);
+      // Clicking a place rings it, same as finding it with the search bar.
+      // Clicking the ringed place again takes the ring off.
+      marker.on("click", () => {
+        setHighlight(highlighted === place ? null : place);
+        marker.openTooltip();     // phones have no hover, so show the name on tap
+      });
+      return marker;
     }
 
     // =====================================================
@@ -398,6 +431,9 @@
     }
 
     let highlighted = null;   // the place currently ringed, if any
+
+    // Clicking empty map takes the ring off (clicks on places don't reach the map)
+    map.on("click", () => setHighlight(null));
 
     // Ring `place` (both of its markers), and un-ring whatever was ringed before. null = ring nothing.
     function setHighlight(place) {

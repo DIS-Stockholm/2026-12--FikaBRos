@@ -11,3 +11,11 @@ More features coming! Stay tuned...
 #FaaS
 
 (Fika-as-a-Service)
+
+## Local preview
+
+```bash
+./serve.sh
+```
+
+Serves `public/` at http://localhost:8000 (or the next free port) and opens your browser. If Node.js is installed it uses live-server, which reloads the page every time you save a file; otherwise it uses Python's built-in server and you refresh by hand. Press Ctrl+C to stop.
