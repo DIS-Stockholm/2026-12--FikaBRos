@@ -151,6 +151,10 @@
 
     const ALPHA_GAIN   = 3;     // >1 makes faint lines more solid (1 = as before)
     const LINE_THICKEN = 0.4;   // extra line thickness in pixels (0 = as before)
+    // Per-category line thickness, overriding LINE_THICKEN (negative = thinner than the drawing)
+    const LINE_THICKEN_BY_CATEGORY = {
+      bakery: 0,                // the cinnamon roll has lots of detail and looked too heavy
+    };
 
     // Categories listed here show their drawing; the rest stay coloured dots
     const ICON_FILES = {
@@ -339,6 +343,12 @@
       return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
     }
 
+    // Thicken (dilate) or thin (erode) the lines by `px` pixels; 0 leaves them as drawn
+    function morphology(px) {
+      if (px === 0) return "";
+      return `<feMorphology operator="${px > 0 ? "dilate" : "erode"}" radius="${Math.abs(px)}"/>`;
+    }
+
     // One colour filter per category: dark lines → category colour, white → transparent
     let filterDefs = "";
     for (const category of Object.keys(ICON_FILES)) {
@@ -351,7 +361,7 @@
             0 0 0 0 ${g}
             0 0 0 0 ${b}
             ${-0.2126 * k} ${-0.7152 * k} ${-0.0722 * k} ${k} 0"/>
-          <feMorphology operator="dilate" radius="${LINE_THICKEN}"/>
+          ${morphology(LINE_THICKEN_BY_CATEGORY[category] ?? LINE_THICKEN)}
         </filter>`;
     }
     document.body.insertAdjacentHTML("beforeend",
