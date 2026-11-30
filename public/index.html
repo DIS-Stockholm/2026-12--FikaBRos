@@ -58,6 +58,20 @@
       transform: scale(var(--icon-scale, 1));
       transition: transform 0.2s ease-out;
     }
+    /* The box shown when hovering/clicking a place (built in tooltipText) */
+    .place-tip {
+      padding: 8px 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      border-radius: 6px;
+    }
+    .place-tip .tip-name     { font-weight: bold; font-size: 14px; }
+    .place-tip .tip-category { color: #777; margin-bottom: 4px; }
+    .place-tip .tip-label    { color: #555; }
+    .place-tip .tip-muted    { color: #777; }
+    .place-tip .tip-open     { font-weight: bold; color: #188038; margin-top: 4px; }
+    .place-tip .tip-closed   { color: #b3261e; margin-top: 4px; }
+
     /* Push tooltips out so they don't sit on top of a grown icon */
     .leaflet-tooltip-right { margin-left: calc(6px + var(--tooltip-shift, 0px)); }
     .leaflet-tooltip-left  { margin-left: calc(-6px - var(--tooltip-shift, 0px)); }
@@ -406,13 +420,13 @@
 
       let marker;
       if (icon) {
-        marker = L.marker([place.lat, place.lon], { icon }).bindTooltip(label);
+        marker = L.marker([place.lat, place.lon], { icon }).bindTooltip(label, { className: "place-tip" });
       } else {
         // No drawing for this category yet: keep the coloured dot
         const color = COLORS[place.category] || "gray";
         marker = L.circleMarker([place.lat, place.lon], {
           radius: DOT_RADIUS, color, fillColor: color, fillOpacity: DOT_OPACITY,
-        }).bindTooltip(label);
+        }).bindTooltip(label, { className: "place-tip" });
       }
 
       // Clicking a place rings it, same as finding it with the search bar.
@@ -486,23 +500,75 @@
 
     // "18:00" if it's today, otherwise "Mon 08:00"
     function formatTime(date, now) {
-      const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      const time = clock(date);
       if (date.toDateString() === now.toDateString()) return time;
       return date.toLocaleDateString("en-GB", { weekday: "short" }) + " " + time;
     }
 
-    // Tooltip text, e.g. "Café Pascal (cafe) · Open, closes 18:00"
-    function tooltipText(place, status, now) {
-      let text = `${escapeHtml(place.name)} (${escapeHtml(categoryLabel(place.category))})`;
-      if (status === "unknown") return text + " · Hours unknown";
+    // Just "18:00"
+    function clock(date) {
+      return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    }
 
-      const next = place.hours.getNextChange(now);
-      if (status === "open") {
-        text += next ? ` · Open, closes ${formatTime(next, now)}` : " · Open";
+    // Today's open periods as [from, to] pairs. A period that runs past midnight keeps
+    // its real end (e.g. 18:00 → 02:00). A late-night period left over from yesterday
+    // (00:00 → 02:00) is dropped when the place also opens later today.
+    function todaysPeriods(place, now) {
+      const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
+      const lookAhead = new Date(dayStart.getTime() + 36 * 3600 * 1000);
+
+      let periods = place.hours.getOpenIntervals(dayStart, lookAhead)
+        .filter(([from]) => from < dayEnd)
+        .map(([from, to]) => [from, to]);
+
+      const first = periods[0];
+      if (periods.length > 1 && first[0].getTime() === dayStart.getTime()) periods = periods.slice(1);
+      return periods;
+    }
+
+    // The little box shown on hover/click:
+    //   Café Pascal
+    //   cafe
+    //   Opens: 08:00
+    //   Closes: 18:00
+    //   Open now
+    function tooltipText(place, status, now) {
+      let html = `<div class="tip-name">${escapeHtml(place.name)}</div>`
+               + `<div class="tip-category">${escapeHtml(categoryLabel(place.category))}</div>`;
+      const line = (label, value) => `<div><span class="tip-label">${label}</span> ${value}</div>`;
+
+      if (status === "unknown") return html + `<div class="tip-muted">Hours unknown</div>`;
+
+      const periods = todaysPeriods(place, now);
+      const dayLong = periods.length === 1 && periods[0][1] - periods[0][0] >= 24 * 3600 * 1000;
+
+      if (dayLong) {
+        html += `<div>Open 24 hours</div>`;
+      } else if (periods.length === 0) {
+        html += `<div class="tip-muted">Closed today</div>`;
       } else {
-        text += next ? ` · Closed, opens ${formatTime(next, now)}` : " · Closed";
+        html += line("Opens:", clock(periods[0][0]));
+        html += line("Closes:", clock(periods[periods.length - 1][1]));
+        // Closed for a while in the middle of the day (e.g. lunch)? Show the break(s).
+        for (let i = 1; i < periods.length; i++) {
+          html += line("Break:", `${clock(periods[i - 1][1])}–${clock(periods[i][0])}`);
+        }
       }
-      return text;
+
+      if (status === "open") {
+        // Say when it closes only if the "Closes:" line above doesn't already
+        // (e.g. at 1am, still open from last night)
+        const next = place.hours.getNextChange(now);
+        const shownClose = periods.length && !dayLong ? periods[periods.length - 1][1] : null;
+        const extra = next && (!shownClose || next.getTime() !== shownClose.getTime())
+          ? ` · closes ${formatTime(next, now)}` : "";
+        html += `<div class="tip-open">Open now${extra}</div>`;
+      } else {
+        const next = place.hours.getNextChange(now);
+        html += `<div class="tip-closed">Closed now${next ? ` · opens ${formatTime(next, now)}` : ""}</div>`;
+      }
+      return html;
     }
 
     // Fade or un-fade a marker (icons and coloured dots need different calls)
