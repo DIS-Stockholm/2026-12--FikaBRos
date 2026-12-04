@@ -155,6 +155,26 @@
     #about-card h3 { margin: 20px 0 6px; font-size: 15px; }
     #about-card p  { margin: 0 0 10px; font-size: 15px; }
     #about-card a  { color: #1a73e8; }
+    /* "Who we are": two people side by side, each with a round photo */
+    #about-card .team {
+      display: flex; justify-content: space-around; gap: 16px;
+      margin: 10px 0 6px;
+      text-align: center;
+    }
+    #about-card .member { flex: 1; min-width: 0; font-size: 13px; }
+    #about-card .member img {
+      width: 84px; height: 84px;
+      border-radius: 50%;
+      object-fit: cover; object-position: center 25%;   /* keep faces in the circle */
+      display: block; margin: 0 auto 8px;
+      border: 1px solid #e3e3e3;                        /* visible edge on white photo backgrounds */
+    }
+    @media (max-width: 480px) {
+      #about-card { padding: 22px 20px; }
+    }
+    #about-card .member-name { font-weight: bold; font-size: 15px; }
+    #about-card .member-role { color: #666; margin-bottom: 4px; }
+    #about-card .member a    { font-size: 12px; }   /* <wbr> lets long emails wrap just before the @ */
     #about-close {
       position: absolute; top: 10px; right: 12px;
       border: none; background: none;
@@ -196,6 +216,22 @@
         often harder than finding a coffee. We wanted one simple map that answers both
         questions, using open data anyone can check.
       </p>
+
+      <h3>Who we are</h3>
+      <div class="team">
+        <div class="member">
+          <img src="team/cailin.jpg" alt="Cailin">
+          <div class="member-name">Cailin</div>
+          <div class="member-role">Creativity &amp; Design</div>
+          <a href="mailto:cmk187@georgetown.edu">cmk187<wbr>@georgetown.edu</a>
+        </div>
+        <div class="member">
+          <img src="team/rafael.jpg" alt="Rafael">
+          <div class="member-name">Rafael</div>
+          <div class="member-role">Development &amp; Data</div>
+          <a href="mailto:rafael.mautner@duke.edu">rafael.mautner<wbr>@duke.edu</a>
+        </div>
+      </div>
 
       <h3>The code</h3>
       <p>
