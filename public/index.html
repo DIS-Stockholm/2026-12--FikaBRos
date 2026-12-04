@@ -114,6 +114,54 @@
       cursor: pointer;
     }
     .open-only input { vertical-align: middle; margin: 0 4px 0 0; }
+
+    /* ---------- About ---------- */
+    /* Small "About" button in the bottom-right corner of the map */
+    .leaflet-bar a.about-btn {
+      width: auto; height: auto;
+      padding: 4px 12px;
+      font: 14px sans-serif;
+      line-height: 20px;
+      color: #333;
+      cursor: pointer;
+    }
+
+    /* Grey fade over the whole screen, with the About card in the middle */
+    #about-overlay {
+      position: fixed; inset: 0;
+      z-index: 2000;                         /* above the map and its controls */
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+      background: rgba(235, 235, 235, 0.85);
+      backdrop-filter: blur(2px);
+      font-family: sans-serif;
+      opacity: 0; visibility: hidden;
+      transition: opacity 0.2s, visibility 0.2s;
+    }
+    #about-overlay.open { opacity: 1; visibility: visible; }
+
+    #about-card {
+      position: relative;
+      max-width: 460px;
+      max-height: 100%; overflow-y: auto;    /* scrolls on short phone screens */
+      padding: 28px 32px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 6px 30px rgba(0, 0, 0, 0.15);
+      color: #222;
+      line-height: 1.55;
+    }
+    #about-card h2 { margin: 0 0 12px; font-size: 22px; }
+    #about-card h3 { margin: 20px 0 6px; font-size: 15px; }
+    #about-card p  { margin: 0 0 10px; font-size: 15px; }
+    #about-card a  { color: #1a73e8; }
+    #about-close {
+      position: absolute; top: 10px; right: 12px;
+      border: none; background: none;
+      font-size: 24px; line-height: 1; color: #888;
+      cursor: pointer;
+    }
+    #about-close:hover { color: #222; }
   </style>
 </head>
 <body>
@@ -129,6 +177,33 @@
       </form>
   </header>
   <div id="map"></div>
+
+  <!-- About: hidden until the "About" button (bottom right) is clicked. Edit the text freely. -->
+  <div id="about-overlay" role="dialog" aria-modal="true" aria-labelledby="about-title" aria-hidden="true">
+    <div id="about-card">
+      <button id="about-close" aria-label="Close">&times;</button>
+      <h2 id="about-title">About FikaBRos</h2>
+
+      <p>
+        FikaBRos is a free map of Stockholm showing two things you look for when you're out
+        in the city: a good place for fika, and a public bathroom. Filter by type, see what's
+        open right now, and search for any place or address.
+      </p>
+
+      <h3>Why we built it</h3>
+      <p>
+        Fika is a big part of everyday life in Stockholm, and finding a toilet nearby is
+        often harder than finding a coffee. We wanted one simple map that answers both
+        questions, using open data anyone can check.
+      </p>
+
+      <h3>The code</h3>
+      <p>
+        FikaBRos is open source. The code and data are on GitHub:
+        <a href="https://github.com/rzmautner/FikaBRos" target="_blank" rel="noopener">github.com/rzmautner/FikaBRos</a>
+      </p>
+    </div>
+  </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <!-- PapaParse: reads the CSV file -->
@@ -238,6 +313,37 @@
       },
     });
     map.addControl(new LocateButton());
+
+    // =====================================================
+    // ABOUT: button in the bottom-right corner opens a faded overlay
+    // =====================================================
+    const aboutOverlay = document.getElementById("about-overlay");
+
+    function setAboutOpen(open) {
+      aboutOverlay.classList.toggle("open", open);
+      aboutOverlay.setAttribute("aria-hidden", String(!open));
+      if (open) document.getElementById("about-close").focus();
+    }
+
+    const AboutButton = L.Control.extend({
+      options: { position: "bottomright" },     // sits just above the map credits
+      onAdd() {
+        const bar = L.DomUtil.create("div", "leaflet-bar");
+        const link = L.DomUtil.create("a", "about-btn", bar);
+        link.href = "#";
+        link.textContent = "About";
+        link.setAttribute("role", "button");
+        L.DomEvent.disableClickPropagation(bar);   // don't count as a click on the map
+        L.DomEvent.on(link, "click", (e) => { L.DomEvent.preventDefault(e); setAboutOpen(true); });
+        return bar;
+      },
+    });
+    map.addControl(new AboutButton());
+
+    // Close with the ×, by clicking the grey area outside the card, or with Esc
+    document.getElementById("about-close").addEventListener("click", () => setAboutOpen(false));
+    aboutOverlay.addEventListener("click", (e) => { if (e.target === aboutOverlay) setAboutOpen(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setAboutOpen(false); });
 
     let userDot = null;
     let userCircle = null;
